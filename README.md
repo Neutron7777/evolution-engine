@@ -2,7 +2,12 @@
 
 **A DeepSeek Harness plugin that lets an agent edit its own runtime — and makes those edits earn their place.**
 
-Most "self-improving agent" setups let the model write whatever rule it likes and move on. EE treats every self-edit as a claim that has to survive evidence: a rule ships only after it beats its own A/B replay, it is watched while it runs, and it is retired when it stops helping.
+Most "self-improving agent" setups let the model write whatever rule it likes and move on. EE treats a self-edit as a claim with a cost: the weakest rule is evicted to make room, every rule is watched while it runs, and the record of what was installed, retired and promoted cannot be quietly rewritten.
+
+Be precise about what "verified" means here, because the honest version is narrower than the ambitious one:
+
+- **Objective replay** exists for two rule shapes only — "bash calls carry a description" and sequence rules ("read before edit"). The second is scored against 2203 real edit/write calls: 60% of edits happened with no prior read of the same file.
+- **Everything else** is judged by a model reviewer plus a watch window over real failures. That is weaker evidence, and the tool output says so instead of implying a replay happened.
 
 > Experimental. Read [SECURITY.md](SECURITY.md) before installing — it explains what this plugin reads and what it can execute.
 
@@ -59,7 +64,8 @@ mine history → propose → review → install → replay A/B → watch → pro
 ```
 
 - Every rule carries a watch key and an evidence count.
-- `verify` replays past turns with and without the rule; a rule that ties or loses is revoked automatically.
+- `verify` runs an A/B replay where a checker exists; a rule that ties or loses is revoked automatically. Where no checker exists, the tool says so instead of pretending.
+- Promotion to workspace or machine is **off by default**. A rule that only ever ran in one session should not silently change every session.
 - The weakest rule is evicted when the cap is reached, ranked by evidence strength rather than age.
 - Every accept, revoke, promote and demote is appended to a hash-chained ledger, anchored outside the session file.
 

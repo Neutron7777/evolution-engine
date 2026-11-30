@@ -1,6 +1,12 @@
 {
   "name": "@local/dsh-self",
   "version": "0.1.0",
+  "engines": {
+    "dsh": ">=0.4.0"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=30000 test/*.test.mjs"
+  },
   "private": true,
   "type": "module",
   "description": "Session-scoped self-modification: the agent adds standing rules to its own prompt, or refuses / asks before a tool call, and the change survives restart.",

@@ -47,9 +47,10 @@ export const Config = Schema.object({
   maxPromptChars: Schema.number().default(400),
   persist: Schema.boolean().default(true),
   watchCalls: Schema.number().default(8),
-  autoPromote: Schema.boolean().default(true),
+  // A session rule must not become a machine-wide rule without a human click.
+  autoPromote: Schema.boolean().default(false),
   autoPromoteAfter: Schema.number().default(2),
-  globalPromote: Schema.boolean().default(true),
+  globalPromote: Schema.boolean().default(false),
   globalPromoteAfter: Schema.number().default(2),
 
   review: Schema.object({

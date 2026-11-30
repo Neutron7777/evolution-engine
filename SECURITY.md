@@ -7,7 +7,7 @@ EE is built to modify the agent it runs inside. That is the point, and that is t
 - `~/.dsh/sessions/*` — local session transcripts, to mine recurring failures (`learn`) and to replay them (`verify`). Session content can include code, paths and anything you typed or pasted.
 - `~/.dsh/profiles/<profile>/` — the plugin's own config row.
 
-Nothing is sent anywhere. Mining, replay and scoring are local.
+Mining, replay and scoring are local. One thing leaves the machine: when `learn` drafts a rule or `verify` asks for tool arguments, the prompt carries failure text and argument samples from your sessions, and it goes to the first provider in `review.chain`. Leave that chain unconfigured if session text must not leave the device.
 
 ## What it can execute
 
