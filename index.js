@@ -28,7 +28,6 @@ import { TOOL_HINTS, inferTool, pickEvictVictim } from './src/evict.js'
 import { createDaemon } from './src/daemon.js'
 import { parseSequenceRule } from './src/sequence.js'
 import { fileURLToPath } from 'node:url'
-import { buildStrengthenRequest, cleanStrengthened, composeMessage, explainDecision, isCompleteTaskOrder, shouldStrengthen } from './src/strengthen.js'
 import { createStore } from './src/store.js'
 import { createWorkspaceStore } from './src/workspace.js'
 import { demotePatch } from './src/workspace-admin.js'
@@ -67,7 +66,7 @@ function createSelfPatchTool(runTool) {
       properties: {
         action: {
           type: 'string',
-          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'rewrite', 'daemon', 'detect', 'sequence', 'cycle', 'archive', 'preview', 'shadow'],
+          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'daemon', 'sequence', 'cycle', 'archive', 'preview', 'shadow'],
           description: 'add / list / enable / revoke / pause / signals / promote / demote / learn / audit',
         },
         tier: {
@@ -546,28 +545,6 @@ export function apply(ctx, config = {}) {
       if (guided && checker.check(guided)) withRule += 1
     }
     return { name: checker.name, samples: samples.length, withRule, withoutRule }
-  }
-
-  /**
-   * One strengthening pass. Failure returns '' and the original message goes
-   * through untouched — the filter must never be able to block a request.
-   */
-  async function strengthenText(text) {
-    const request = buildStrengthenRequest(text, cfg)
-    for (const route of reviewChain()) {
-      for (const budget of [700, 1200]) {
-        let attempt = await callReviewer(request, route, budget, cfg.strengthenTimeoutMs ?? 6000)
-        if (attempt.failure && /reasoning effort/i.test(attempt.failure.message ?? '') && route.reasoningEffort) {
-          attempt = await callReviewer(request, { ...route, reasoningEffort: undefined }, budget, cfg.strengthenTimeoutMs ?? 6000)
-        }
-        if (attempt.failure) break
-        const cleaned = cleanStrengthened(attempt.text, cfg)
-        // A half-written task order is worse than none: retry bigger, then give up
-        // and let the original through.
-        if (cleaned !== '' && isCompleteTaskOrder(cleaned)) return cleaned
-      }
-    }
-    return ''
   }
 
   /** Ask the model for one tool call's arguments, optionally under a rule. */
@@ -1120,15 +1097,6 @@ export function apply(ctx, config = {}) {
       ].join('\n')
     }
 
-    if (action === 'rewrite') {
-      const source = String(args.text ?? '').trim()
-      if (source === '') return 'rewrite 需要 text：把要强化的那句话放进去'
-      if (!shouldStrengthen(source, cfg)) return `这句话不会被强化（不是任务，或太短，或带了跳过前缀）：${source}`
-      const strengthened = await strengthenText(source)
-      if (strengthened === '') return '强化失败（模型没给出可用结果），实发时会原样放行'
-      return `${strengthened}\n\n—— 实发时还会在末尾附上你的原话`
-    }
-
     if (action === 'sequence') {
       const stats = miningCache?.sequences ?? {}
       const edit = stats.edit ?? { total: 0, violations: 0 }
@@ -1138,16 +1106,6 @@ export function apply(ctx, config = {}) {
         `序列证据（来自 ${miningCache?.totals?.sessions ?? miningCache?.sessions ?? 0} 个会话）`,
         `edit：${edit.total} 次里 ${edit.violations} 次（${pct(edit)}%）前面没读过同一文件`,
         `write：${write.total} 次里 ${write.violations} 次（${pct(write)}%）前面没读过同一文件（新建文件本就无需先读，仅供参考）`,
-      ].join('\n')
-    }
-
-    if (action === 'detect') {
-      const text = String(args.text ?? '')
-      const decision = explainDecision(text, { ...cfg, strengthen: cfg.strengthen })
-      return [
-        `${decision.strengthen ? '会强化' : '会跳过'}（得分 ${decision.score}）`,
-        ...decision.reasons.map((reason) => `· ${reason}`),
-        `· 原文：${text}`,
       ].join('\n')
     }
 
@@ -1495,28 +1453,7 @@ export function apply(ctx, config = {}) {
     }),
   )
 
-  // The strengthener: rewrite the user's own message once, before the agent
-  // reads it. One pass, no dialogue, and the original words stay verbatim.
-  ctx.effect(() =>
-    ctx.on('agent/pre-step', async (payload, next) => {
-      const decision = await next()
-      if (!engineOn() || cfg.strengthen === 'off') return decision
-      if (decision?.kind !== 'enter' || !Array.isArray(decision.messages)) return decision
-      const messages = decision.messages.slice()
-      for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const message = messages[index]
-        if (message?.role !== 'user') continue
-        const text = messageText(message)
-        if (!shouldStrengthen(text, cfg)) return decision
-        const strengthened = await strengthenText(text)
-        if (strengthened === '') return decision
-        messages[index] = withMessageText(message, composeMessage(text, strengthened))
-        return { ...decision, messages }
-      }
-      return decision
-    }),
-  )
-
+  // Tool-level rules: deny, or ask before the call runs.
   ctx.effect(() =>
     ctx.on('tools/pre-execute', async (exec, next) => {
       if (!engineOn()) return next()

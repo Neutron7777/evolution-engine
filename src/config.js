@@ -32,15 +32,10 @@ export const Config = Schema.object({
 
   /** Rewrite each user instruction once before the agent reads it. */
   // Off on a fresh install: the rewriter is personal, not the product.
-  strengthen: Schema.string().default('off'),
   /** `task` rewrites only instructions; `all` rewrites discussion too. */
-  strengthenMode: Schema.string().default('task'),
   /** Shorter messages (acks, one-liners) go through untouched. */
-  strengthenMinChars: Schema.number().default(12),
   /** Cap the strengthened instruction, not the user's original. */
-  strengthenMaxChars: Schema.number().default(700),
   /** The filter must never stall a turn. */
-  strengthenTimeoutMs: Schema.number().default(12000),
 
   /** observe records and reviews but installs nothing; auto installs. */
   mode: Schema.string().default('auto'),
