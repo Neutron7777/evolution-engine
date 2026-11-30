@@ -60,7 +60,7 @@ test('fileOf() uses <root>/dsh-self/workspaces with a sanitized prefix and sha25
   const file = store.fileOf(key)
   assert.equal(path.dirname(file), directoryOf(root))
   const name = path.basename(file)
-  assert.ok(name.startsWith('_Users_atomchen_Documents_proj-'), name)
+  assert.ok(name.startsWith('_Users_testuser_Documents_proj-'), name)
   assert.match(name.slice(-13, -5), HASH8)
   assert.equal(name, `${name.replace(/[^A-Za-z0-9._-]/g, '_')}`, 'file name is filesystem safe')
   assert.equal(store.fileOf(key), file, 'same key, same file')
