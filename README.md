@@ -61,6 +61,12 @@ self_patch(action:"detect", text:"帮我看看这个报错")
 
 The **EE** switch next to the composer turns the whole engine on or off. Off means stock Harness: no rules, no rewrite, no resident process.
 
+## How it got here
+
+![Evolution table](docs/images/evolution.png)
+
+Six stages from a per-session rule registry to a public plugin — [open the table](docs/evolution.html) ([text version](docs/evolution.md)). Maturity is a judgement score, not a measurement.
+
 ## How a rule earns its place
 
 ```

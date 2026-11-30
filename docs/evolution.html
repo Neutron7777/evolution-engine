@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Evolution Engine · Evolution</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 48px 40px; background: #111214; color: #e6e6e6;
+         font: 15px/1.5 -apple-system, "PingFang SC", system-ui, sans-serif; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; letter-spacing: .01em; }
+  .sub { color: #8b8f96; font-size: 13px; margin: 0 0 28px; }
+  table { border-collapse: collapse; width: 100%; max-width: 1040px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; letter-spacing: .08em;
+       text-transform: uppercase; color: #83878e; padding: 0 14px 10px; }
+  td { padding: 14px; border-top: 1px solid #23262b; vertical-align: middle; }
+  tr:hover td { background: #16181c; }
+  .stage { white-space: nowrap; }
+  .ver { font-weight: 600; }
+  .date { color: #7d828a; font-size: 12px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .ev { width: 150px; }
+  .chip { display: inline-block; padding: 2px 9px; border: 1px solid; border-radius: 999px;
+          font-size: 12px; font-variant-numeric: tabular-nums; }
+  .mat { width: 190px; }
+  .bar { display: inline-block; width: 120px; height: 6px; background: #22252a;
+         border-radius: 3px; overflow: hidden; vertical-align: middle; }
+  .bar > span { display: block; height: 100%; }
+  .pct { font-size: 12px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .legend { max-width: 1040px; margin-top: 26px; color: #8b8f96; font-size: 13px;
+            display: flex; gap: 26px; flex-wrap: wrap; }
+  .legend b { color: #c9ccd1; font-weight: 500; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .foot { max-width: 1040px; margin-top: 22px; color: #6e727a; font-size: 12px; }
+</style>
+<h1>Evolution Engine · Evolution</h1>
+<p class="sub">版本 / 时间单轴递进 · 数据来自本机会话与仓库提交</p>
+<table>
+  <thead>
+    <tr><th>阶段</th><th>关键变化</th><th>影响</th><th>可核验证据</th><th>成熟度</th></tr>
+  </thead>
+  <tbody>
+      <tr>
+        <td class="stage"><span class="ver">v0.1</span><span class="date">11-23</span></td>
+        <td>会话内规则</td>
+        <td>装、看、撤</td>
+        <td class="ev"><span class="chip" style="border-color:#6b7280;color:#6b7280">—</span></td>
+        <td class="mat"><span class="bar"><span style="width:8%;background:#6b7280"></span></span><span class="pct" style="color:#6b7280">8</span></td>
+      </tr>
+      <tr>
+        <td class="stage"><span class="ver">v0.2</span><span class="date">11-24</span></td>
+        <td>账本与分层</td>
+        <td>撤销有据可查</td>
+        <td class="ev"><span class="chip" style="border-color:#6b7280;color:#6b7280">22 条</span></td>
+        <td class="mat"><span class="bar"><span style="width:22%;background:#6b7280"></span></span><span class="pct" style="color:#6b7280">22</span></td>
+      </tr>
+      <tr>
+        <td class="stage"><span class="ver">v0.3</span><span class="date">11-24</span></td>
+        <td>挖掘与守护</td>
+        <td>失败自动学习</td>
+        <td class="ev"><span class="chip" style="border-color:#7c8b6f;color:#7c8b6f">401 会话</span></td>
+        <td class="mat"><span class="bar"><span style="width:45%;background:#7c8b6f"></span></span><span class="pct" style="color:#7c8b6f">45</span></td>
+      </tr>
+      <tr>
+        <td class="stage"><span class="ver">v0.4</span><span class="date">11-28</span></td>
+        <td>打分门</td>
+        <td>识别率翻倍</td>
+        <td class="ev"><span class="chip" style="border-color:#6f9a5e;color:#6f9a5e">8/11 句</span></td>
+        <td class="mat"><span class="bar"><span style="width:62%;background:#6f9a5e"></span></span><span class="pct" style="color:#6f9a5e">62</span></td>
+      </tr>
+      <tr>
+        <td class="stage"><span class="ver">v0.5</span><span class="date">11-30</span></td>
+        <td>序列证据</td>
+        <td>改前先读</td>
+        <td class="ev"><span class="chip" style="border-color:#4fae63;color:#4fae63">2203 次</span></td>
+        <td class="mat"><span class="bar"><span style="width:78%;background:#4fae63"></span></span><span class="pct" style="color:#4fae63">78</span></td>
+      </tr>
+      <tr>
+        <td class="stage"><span class="ver">v0.1.0</span><span class="date">11-30</span></td>
+        <td>公开版</td>
+        <td>默认收紧</td>
+        <td class="ev"><span class="chip" style="border-color:#4fae63;color:#4fae63">233 测试</span></td>
+        <td class="mat"><span class="bar"><span style="width:92%;background:#4fae63"></span></span><span class="pct" style="color:#4fae63">92</span></td>
+      </tr>
+  </tbody>
+</table>
+<div class="legend">
+  <span><span class="swatch" style="background:#4fae63"></span><b>成熟度</b>：绿越亮越成熟，由测试、证据与默认值共同打分的估读值，非精确测量</span>
+  <span><b>条形长度</b>＝成熟度数值（0–100）</span>
+  <span><b>—</b> 表示该项当时无可核验数据</span>
+</div>
+<p class="foot">首行 ≈ 只能在本会话装一条规则；末行 ≈ 公开版可被陌生人安装、默认不自动晋升。</p>
+</html>
