@@ -85,6 +85,10 @@ test/                 226 tests, no network
 
 ## Status
 
+Tested against DeepSeek Harness 0.2.2-rc.5 on macOS. There is no `engines` gate yet:
+the plugin hooks it uses are internal, so a DSH upgrade can break it silently. Pin the
+version you tested against and treat an upgrade as a migration.
+
 Working, used daily by its author; not hardened for strangers' machines. The resident process is off by default in fresh installs.
 
 ## License
