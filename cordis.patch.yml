@@ -1,0 +1,21 @@
+- insert:
+    - id: dsh-self
+      name: '@local/dsh-self'
+      config:
+        enabled: true
+        mode: auto
+        policy: b
+        maxActivePatches: 6
+        maxPromptPatches: 3
+        maxPromptChars: 400
+        persist: true
+        watchCalls: 8
+        review:
+          chain:
+            - provider: siliconflow
+              model: deepseek-ai/DeepSeek-V4.1-Flash
+              reasoningEffort: low
+            - provider: deepseek-account
+              model: deepseek-flash
+          maxTokens: 800
+          timeoutMs: 20000

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="A loop around a dot">
+  <circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="78 22" transform="rotate(-52 32 32)" />
+  <circle cx="32" cy="32" r="5.5" fill="currentColor" />
+</svg>

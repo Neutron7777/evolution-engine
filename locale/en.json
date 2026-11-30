@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session self-patch",
+    "description": "Give this session's agent three tightening-only moves: add a standing rule to its prompt, refuse a tool call, or ask before one. Patches are saved per session and survive restart.",
+    "detail": "docs/DETAIL.md"
+  }
+}

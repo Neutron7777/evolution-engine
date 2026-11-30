@@ -1,0 +1,9 @@
+node_modules/
+ALL-SOURCE.txt
+*.log
+.DS_Store
+# runtime data — never commit a ledger, a queue or a session export
+bench/
+*.zstd
+jobs/
+ledger*.json*

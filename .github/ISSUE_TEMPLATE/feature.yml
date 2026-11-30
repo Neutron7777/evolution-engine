@@ -1,0 +1,21 @@
+name: Feature
+description: Propose a capability for the engine
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What can't it do today
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What it should do
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: Does it widen what the agent can do?
+      description: If yes, say how it stays reversible.

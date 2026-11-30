@@ -1,0 +1,25 @@
+name: Bug
+description: Something behaves differently from what the README says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The message you sent, the self_patch call, or the job file.
+  - type: input
+    id: version
+    attributes:
+      label: EE version and DSH version
