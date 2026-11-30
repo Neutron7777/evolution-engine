@@ -11,6 +11,10 @@ Be precise about what "verified" means here, because the honest version is narro
 
 > Experimental. Read [SECURITY.md](SECURITY.md) before installing — it explains what this plugin reads and what it can execute.
 
+![The EE switch next to the composer](docs/images/ee-switch.png)
+
+The **EE** switch sits next to the composer. Off is stock Harness: no rules, no daemon, no rewrite.
+
 ## What it does
 
 An agent gets one tool, `self_patch`, and through it can:
