@@ -176,7 +176,13 @@ window.__ModuleLoader__.load({
               }
               setState({
                 phase: 'ready',
-                value: Boolean(view.value && view.value.engineEnabled),
+                value: view.value && view.value.engineEnabled !== undefined
+                  ? Boolean(view.value.engineEnabled)
+                  // A namespace view can omit a field it never wrote; absent
+                  // must not mean "off", or every reload flips the switch.
+                  : view.value && view.value.enabled !== undefined
+                    ? Boolean(view.value.enabled)
+                    : true,
                 revision: view.revision,
                 ns: view.ns,
                 error: null,
