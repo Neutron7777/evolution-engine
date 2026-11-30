@@ -208,3 +208,12 @@ test('assumptions are optional and capped at three', () => {
   const many = composeMessage('原话', '强化', ['a', 'b', 'c', 'd'])
   assert.equal((many.match(/^- /gm) ?? []).length, 3)
 })
+
+test('summary style keeps one sentence, full style keeps everything', async () => {
+  const { condenseRule } = await import('../src/format.js')
+  const rule = '读文件前先确认路径存在。如果报 not found，先 glob 再读。'
+  assert.equal(condenseRule(rule, 'full'), rule)
+  assert.equal(condenseRule(rule, 'summary'), '读文件前先确认路径存在。')
+  assert.equal(condenseRule('', 'summary'), '')
+  assert.equal(condenseRule('没有句号的规则', 'summary'), '没有句号的规则')
+})

@@ -59,6 +59,18 @@ function signalSummary(signals, limit) {
  * Verbose listing for the model: every patch on one line, then the repeated
  * problems that could justify another patch.
  */
+/**
+ * Rules normally go into the prompt in full. `summary` keeps only the first
+ * sentence, the way a skill index lists a title and loads the body on demand.
+ */
+export function condenseRule(text, style = 'full') {
+  const body = String(text ?? '').trim()
+  if (style !== 'summary' || body === '') return body
+  const first = body.split(/(?<=[。！？.!?])\s*/)[0] ?? body
+  const cut = first.length > 120 ? `${first.slice(0, 120)}…` : first
+  return cut
+}
+
 export function formatList(state, cfg, signals) {
   const mode = readMode(cfg)
   const patches = patchesOf(state)
@@ -97,6 +109,7 @@ export function formatCommand(state, cfg, signals) {
   }
 
   const count = (status) => patches.filter((patch) => patch?.status === status).length
+  const shadow = count('shadow')
   const ids = (status) =>
     patches
       .filter((patch) => patch?.status === status && typeof patch.id === 'string')
@@ -104,7 +117,7 @@ export function formatCommand(state, cfg, signals) {
 
   const pausedNote = state?.paused === true ? ' · 已暂停' : ''
   const lines = [
-    `self · mode=${mode}${pausedNote} · 生效 ${count('active')} / 待启用 ${count('proposed')} / 已撤销 ${count('retired')}`,
+    `self · mode=${mode}${pausedNote} · 生效 ${count('active')} / 待启用 ${count('proposed')}${shadow ? ` / 影子 ${shadow}` : ''} / 已撤销 ${count('retired')}`,
   ]
 
   const active = ids('active')

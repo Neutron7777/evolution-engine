@@ -22,6 +22,9 @@ export const Config = Schema.object({
   // Plugin Manager cannot flip the user's EE switch as a side effect.
   engineEnabled: Schema.boolean().default(true).volatile(),
 
+  /** `full` keeps each rule verbatim; `summary` keeps its first sentence. */
+  promptStyle: Schema.string().default('full'),
+
   /** Resident process. Off on a fresh install: a stranger should opt in. */
   daemon: Schema.boolean().default(false),
   daemonIntervalMs: Schema.number().default(15000),

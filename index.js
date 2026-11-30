@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
-import { formatCommand, formatList } from './src/format.js'
+import { condenseRule, formatCommand, formatList } from './src/format.js'
 import { createSignals } from './src/observe.js'
 import { registerSelfCommand } from './src/commands.js'
 import { DEFAULT_REVIEW, buildReviewRequest, collectText, parseVerdict } from './src/review.js'
@@ -32,6 +32,8 @@ import { buildStrengthenRequest, cleanStrengthened, composeMessage, explainDecis
 import { createStore } from './src/store.js'
 import { createWorkspaceStore } from './src/workspace.js'
 import { demotePatch } from './src/workspace-admin.js'
+import { archivePatch, listArchive } from './src/archive.js'
+import { formatShadow } from './src/shadow.js'
 import { appendRecord, lastHash, verifyChain } from './src/ledger.js'
 import { createAnchorStore } from './src/anchor.js'
 import {
@@ -65,7 +67,7 @@ function createSelfPatchTool(runTool) {
       properties: {
         action: {
           type: 'string',
-          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'rewrite', 'daemon', 'detect', 'sequence', 'cycle'],
+          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'rewrite', 'daemon', 'detect', 'sequence', 'cycle', 'archive', 'preview', 'shadow'],
           description: 'add / list / enable / revoke / pause / signals / promote / demote / learn / audit',
         },
         tier: {
@@ -82,6 +84,8 @@ function createSelfPatchTool(runTool) {
         limit: { type: 'number', description: 'learn 一次最多处理几条历史失败，默认 3' },
         samples: { type: 'number', description: 'verify 回放几条历史参数，默认 4' },
         rounds: { type: 'number', description: 'cycle 连续跑几轮 learn，默认 2，上限 5' },
+        shadowAction: { type: 'string', enum: ['list', 'promote', 'drop'], description: 'shadow 子动作' },
+        tool: { type: 'string', description: 'shadow 关联的工具名' },
         dryRun: { type: 'boolean', description: 'cycle 只列候选、不安装' },
         daemonAction: { type: 'string', enum: ['status', 'start', 'stop'], description: 'daemon 动作，默认 status' },
         paused: { type: 'boolean', description: 'pause 时的目标状态，省略则切换' },
@@ -129,15 +133,21 @@ function DescriptionOf(patch) {
   return `${String(patch.kind ?? '')} · ${String(patch.payload ?? '').slice(0, 40)}`
 }
 
-function renderRules(state, workspace, global) {
+function renderRules(state, workspace, global, cfg = {}) {
   if (!state || state.paused === true) return ''
   const lines = []
   const seen = new Set()
   const add = (prefix, payload) => {
-    const text = String(payload ?? '').trim()
-    if (!text || seen.has(text)) return
-    seen.add(text)
-    lines.push(`${prefix}${text}`)
+    try {
+      const text = String(payload ?? '').trim()
+      if (!text || seen.has(text)) return
+      seen.add(text)
+      lines.push(`${prefix}${condenseRule(text, cfg.promptStyle)}`)
+    } catch (error) {
+      // A rule that cannot be rendered is dropped for this turn; it must never
+      // be the reason a user's message fails.
+      noteFailure('renderRules', `rule render failed: ${error?.message ?? String(error)}`)
+    }
   }
   for (const patch of global?.patches ?? []) {
     if (patch.status === 'active' && patch.kind === 'prompt_add') add('- [全局] ', patch.payload)
@@ -174,6 +184,7 @@ export function apply(ctx, config = {}) {
   // The resident process: one child that proves EE is alive between turns.
   // It exists only while this plugin is mounted; dispose kills it.
   const daemonDir = path.join(dshHome(), 'dsh-self', 'daemon')
+  const archiveDir = path.join(dshHome(), 'dsh-self', 'archive')
   const daemon =
     cfg.daemon === false
       ? null
@@ -753,7 +764,7 @@ export function apply(ctx, config = {}) {
         scoped.systemPrompt.section({
           name: SECTION_NAME,
           order: SECTION_ORDER,
-          text: () => (engineOn() ? renderRules(state, sessionWorkspaces.get(agent.id)?.state ?? null, globalState) : ''),
+          text: () => (engineOn() ? renderRules(state, sessionWorkspaces.get(agent.id)?.state ?? null, globalState, cfg) : ''),
           // A rule may quote code containing `{{…}}`; interpolating it would make
           // prompt assembly fail on an unknown variable, so keep it literal.
           interpolate: false,
@@ -803,6 +814,19 @@ export function apply(ctx, config = {}) {
     return `已记录为待启用：${describe(stored)}${reviewed}${hint}`
   }
 
+  /** Shadow rules never render; this is the only place their numbers surface. */
+  function shadowLines(state, sessionId) {
+    return state.patches
+      .filter((patch) => patch.status === 'shadow')
+      .map((patch) => {
+        const tool = String(patch.watch?.key ?? '').split(':').slice(1).join(':')
+        const since = Number(patch.watch?.startSignal) || 0
+        const current = tool ? Math.max(0, signals.count(sessionId, 'tool_error', tool) - since) : 0
+        const calls = Math.max(0, callsOf(sessionId) - (Number(patch.watch?.startCall) || 0))
+        return formatShadow(patch, { baseline: Number(patch.watch?.startCount) || 0, current, calls })
+      })
+  }
+
   async function runTool(args, exec) {
     if (!engineOn()) return 'Evolution Engine 已关闭（EE 开关处于 off）。打开后再用 self_patch。'
     const sessionId = exec?.agent?.id
@@ -825,6 +849,9 @@ export function apply(ctx, config = {}) {
         text,
         ...(globalRows.length ? ['全局规则：', ...globalRows] : []),
         ...(shared.length ? ['工作区规则：', ...shared] : []),
+        ...(shadowLines(state, sessionId).length
+          ? ['影子规则（不进入提示词，仅统计）：', ...shadowLines(state, sessionId)]
+          : []),
       ]
       // A mount that failed at plugin load would otherwise be invisible.
       const chain = verifyChain(state.ledger ?? [])
@@ -1160,9 +1187,72 @@ export function apply(ctx, config = {}) {
     if (action === 'revoke') {
       const result = revokePatch(state, String(args.id ?? ''), nowIso())
       if (!result.ok) return result.error
+      // A ledger proves it happened; the archive means it can come back.
+      archivePatch(result.patch, { dir: archiveDir, reason: 'revoked', at: nowIso() })
       replace(state, result.patch)
       await persist(state)
       return result.alreadyRetired ? `已经撤销：${result.patch.id}` : `已撤销：${result.patch.id}`
+    }
+
+    if (action === 'shadow') {
+      const step = String(args.shadowAction ?? 'list')
+      const text = String(args.text ?? '').trim()
+      if (step === 'promote' || step === 'drop') {
+        const id = String(args.id ?? '')
+        const patch = state.patches.find((entry) => entry.id === id)
+        if (!patch) return `找不到影子规则 ${id}`
+        if (step === 'promote') {
+          patch.status = 'active'
+          patch.updatedAt = nowIso()
+          await persist(state)
+          return `已转正：${id}（下一轮开始生效）`
+        }
+        state.patches = state.patches.filter((entry) => entry.id !== id)
+        await persist(state)
+        return `已丢弃影子规则：${id}`
+      }
+      if (text !== '') {
+        // A shadow rule is installed but never rendered: it can measure, not act.
+        const tool = String(args.tool ?? '').trim()
+        if (tool === '') return 'shadow 需要 tool：这条规则针对哪个工具的失败'
+        const mined = (miningCache?.rows ?? []).find((row) => row.tool === tool)
+        const baseline = Math.max(signals.count(sessionId, 'tool_error', tool), Number(mined?.count) || 0)
+        const id = `s_${String(Date.now()).slice(-6)}`
+        state.patches.push({
+          id,
+          kind: 'prompt_add',
+          payload: text,
+          why: `影子观察：${tool} 历史失败 ${baseline} 次`,
+          status: 'shadow',
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+          watch: {
+            key: `tool_error:${tool}`,
+            startCount: baseline,
+            startSignal: signals.count(sessionId, 'tool_error', tool),
+            startCall: callsOf(sessionId),
+            verdict: null,
+          },
+        })
+        await persist(state)
+        return `影子规则已装：${id}（不进入提示词，基线 ${baseline} 次）｜观察够了下 shadowAction:"promote" 转正，或 "drop" 丢掉`
+      }
+      const shadows = shadowLines(state, sessionId)
+      return shadows.length === 0 ? '没有影子规则' : shadows.join('\n')
+    }
+
+    if (action === 'preview') {
+      // Show exactly what the model will read, so a style change can be checked
+      // without guessing.
+      const workspace = await workspaceOf(sessionId)
+      const rendered = renderRules(state, workspace, globalState, cfg).trim()
+      return rendered === '' ? '提示词里没有规则' : rendered
+    }
+
+    if (action === 'archive') {
+      const files = listArchive(archiveDir)
+      if (files.length === 0) return '归档为空：还没有规则被撤销或降级'
+      return [`归档 ${files.length} 份（${archiveDir}）`, ...files.map((name) => `· ${name}`)].join('\n')
     }
 
     if (action === 'enable') {
@@ -1202,6 +1292,7 @@ export function apply(ctx, config = {}) {
       const key = sessionWorkspaces.get(sessionId)?.key ?? ''
       sessionWorkspaces.set(sessionId, { key, state: result.workspace })
       await workspaceStore.save(result.workspace)
+      archivePatch(result.patch, { dir: archiveDir, reason: 'demoted', at: nowIso() })
       noteEvent(state, 'demote', { id: result.patch.id })
       await persist(state)
       return `已从工作区撤下：${result.patch.id}`

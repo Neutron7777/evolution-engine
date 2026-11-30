@@ -43,7 +43,8 @@ export const DEFAULTS = Object.freeze({
   globalPromoteAfter: 2,
 })
 
-const STATUSES = ['proposed', 'active', 'retired']
+// `shadow` rules are installed but never rendered; they only collect numbers.
+const STATUSES = ['proposed', 'active', 'shadow', 'retired']
 /** Signals kept per session; bounded so a noisy session cannot bloat the file. */
 const MAX_SIGNALS = 32
 
