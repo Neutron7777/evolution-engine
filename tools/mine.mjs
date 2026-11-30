@@ -17,6 +17,7 @@ import { readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'n
 import { homedir } from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { mergeStats, sequenceStats } from '../src/sequence.js'
 
 const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
 
@@ -101,6 +102,7 @@ function recordCallNames(event, calls) {
 export function mine({ home = process.env.DSH_HOME || path.join(homedir(), '.dsh'), minSessions = 2 } = {}) {
   const root = path.join(home, 'sessions')
   const files = walk(root)
+  const sequences = []
   const rows = new Map()
   let results = 0
   let errors = 0
@@ -113,6 +115,7 @@ export function mine({ home = process.env.DSH_HOME || path.join(homedir(), '.dsh
       continue
     }
     const sessionId = path.basename(path.dirname(file))
+    const ordered = []
     const calls = new Map()
     const args = new Map()
     for (const chunk of frames(buffer)) {
@@ -126,8 +129,15 @@ export function mine({ home = process.env.DSH_HOME || path.join(homedir(), '.dsh
         continue
       }
       if (event.type === 'tool/call' && event.data?.callId) {
-        calls.set(event.data.callId, String(event.data.name ?? 'unknown'))
-        args.set(event.data.callId, String(event.data.arguments ?? ''))
+        const name = String(event.data.name ?? "unknown")
+        const rawArgs = String(event.data.arguments ?? "")
+        calls.set(event.data.callId, name)
+        args.set(event.data.callId, rawArgs)
+        if (["read", "write", "edit"].includes(name)) {
+          let parsed = {}
+          try { parsed = JSON.parse(rawArgs) } catch { parsed = {} }
+          ordered.push({ tool: name, args: parsed })
+        }
         continue
       }
       if (event.type !== 'tool/result') {
@@ -167,8 +177,11 @@ export function mine({ home = process.env.DSH_HOME || path.join(homedir(), '.dsh
       rows.set(key, row)
       }
     }
+    for (const target of ['edit', 'write']) {
+      const one = sequenceStats(ordered, { target, lookback: 12 })
+      if (one.total > 0) sequences.push({ target, ...one })
+    }
   }
-
   const list = [...rows.values()]
     .filter((row) => row.sessions.size >= minSessions)
     .map((row) => ({
@@ -185,7 +198,10 @@ export function mine({ home = process.env.DSH_HOME || path.join(homedir(), '.dsh
     .sort((a, b) => b.sessions - a.sessions || b.count - a.count)
     .slice(0, 200)
 
-  return { sessions: files.length, results, errors, rows: list }
+  return { sessions: files.length, results, errors, sequences: Object.fromEntries(['edit', 'write'].map((target) => {
+        const mine = sequences.filter((one) => one.target === target)
+        return [target, mergeStats(mine)]
+      })), rows: list }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -201,6 +217,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         version: 1,
         generatedAt: new Date().toISOString(),
         totals: { sessions: mined.sessions, results: mined.results, errors: mined.errors },
+        sequences: mined.sequences,
         rows: mined.rows,
       },
       null,
@@ -210,6 +227,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const seconds = ((Date.now() - started) / 1000).toFixed(1)
   console.log(
     `mined ${mined.sessions} sessions, ${mined.results} results, ${mined.errors} errors -> ${mined.rows.length} recurring shapes in ${seconds}s`,
+  )
+  console.log(
+    `sequences: edit ${mined.sequences.edit.violations}/${mined.sequences.edit.total} without a prior read, write ${mined.sequences.write.violations}/${mined.sequences.write.total}`,
   )
   console.log(`written to ${target}`)
   for (const row of mined.rows.slice(0, 8)) {

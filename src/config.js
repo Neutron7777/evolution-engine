@@ -1,7 +1,7 @@
 /**
  * Plugin configuration.
  *
- * `enabled` is the only volatile field: DSH projects volatile fields into the
+ * `engineEnabled` is the only volatile field: DSH projects volatile fields into the
  * Plugins form and into the composer switch, and reading it on every use is
  * what makes the switch take effect immediately instead of remounting.
  *
@@ -18,7 +18,9 @@ const ReviewChainEntry = Schema.object({
 
 export const Config = Schema.object({
   /** Evolution Engine master switch. Off means stock DSH behaviour. */
-  enabled: Schema.boolean().default(true).volatile(),
+  // Named apart from the loader's own `enabled` so toggling the plugin in
+  // Plugin Manager cannot flip the user's EE switch as a side effect.
+  engineEnabled: Schema.boolean().default(true).volatile(),
 
   /** Resident process. Off on a fresh install: a stranger should opt in. */
   daemon: Schema.boolean().default(false),
@@ -26,7 +28,8 @@ export const Config = Schema.object({
   daemonMaxRestarts: Schema.number().default(5),
 
   /** Rewrite each user instruction once before the agent reads it. */
-  strengthen: Schema.string().default('auto'),
+  // Off on a fresh install: the rewriter is personal, not the product.
+  strengthen: Schema.string().default('off'),
   /** `task` rewrites only instructions; `all` rewrites discussion too. */
   strengthenMode: Schema.string().default('task'),
   /** Shorter messages (acks, one-liners) go through untouched. */

@@ -19,11 +19,6 @@ An agent gets one tool, `self_patch`, and through it can:
 | `signals` | show what has been failing, with counts and samples |
 | `promote` / `demote` | move a proven rule from this session to the workspace or the whole machine |
 | `audit` | verify the append-only ledger that records every change |
-| `rewrite` | preview how the prompt strengthener would rewrite a sentence |
-
-### Prompt strengthening
-
-Before the agent reads your message, one pass turns it into a task order: goal, steps, deliverable, explicit non-goals, acceptance, effort, assumptions — with your original words appended verbatim underneath. The gate is scored and explainable (`self_patch(action:"detect", text:"…")` tells you why a sentence was or was not strengthened).
 
 ### Resident process
 

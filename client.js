@@ -176,7 +176,7 @@ window.__ModuleLoader__.load({
               }
               setState({
                 phase: 'ready',
-                value: Boolean(view.value && view.value.enabled),
+                value: Boolean(view.value && view.value.engineEnabled),
                 revision: view.revision,
                 ns: view.ns,
                 error: null,
@@ -196,9 +196,9 @@ window.__ModuleLoader__.load({
           }, [])
 
           async function write(ns, next, revision) {
-            const ops = [{ op: 'set', path: ['enabled'], value: next }]
+            const ops = [{ op: 'set', path: ['engineEnabled'], value: next }]
             if (typeof settings.mutate === 'function') return settings.mutate(ns, ops, revision)
-            return settings.update(ns, { enabled: next }, revision)
+            return settings.update(ns, { engineEnabled: next }, revision)
           }
 
           async function toggle() {
@@ -216,8 +216,8 @@ window.__ModuleLoader__.load({
                 view = unwrap(await write(state.ns, next, undefined))
               }
               if (!alive.current) return
-              const value = view && view.value && view.value.enabled !== undefined
-                ? Boolean(view.value.enabled)
+              const value = view && view.value && view.value.engineEnabled !== undefined
+                ? Boolean(view.value.engineEnabled)
                 : next
               setState({ phase: 'ready', value, revision: view && view.revision, ns: state.ns, error: null })
             } catch (error) {

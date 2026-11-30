@@ -26,6 +26,7 @@ import { DEFAULTS, activeOf, enablePatch, revokePatch, setPaused, validateAdd } 
 import { Config } from './src/config.js'
 import { TOOL_HINTS, inferTool, pickEvictVictim } from './src/evict.js'
 import { createDaemon } from './src/daemon.js'
+import { parseSequenceRule } from './src/sequence.js'
 import { fileURLToPath } from 'node:url'
 import { buildStrengthenRequest, cleanStrengthened, composeMessage, explainDecision, isCompleteTaskOrder, shouldStrengthen } from './src/strengthen.js'
 import { createStore } from './src/store.js'
@@ -64,7 +65,7 @@ function createSelfPatchTool(runTool) {
       properties: {
         action: {
           type: 'string',
-          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'rewrite', 'daemon', 'detect'],
+          enum: ['add', 'list', 'enable', 'revoke', 'pause', 'signals', 'promote', 'demote', 'learn', 'audit', 'verify', 'rewrite', 'daemon', 'detect', 'sequence', 'cycle'],
           description: 'add / list / enable / revoke / pause / signals / promote / demote / learn / audit',
         },
         tier: {
@@ -80,6 +81,8 @@ function createSelfPatchTool(runTool) {
         id: { type: 'string', description: 'enable 或 revoke 的补丁 id' },
         limit: { type: 'number', description: 'learn 一次最多处理几条历史失败，默认 3' },
         samples: { type: 'number', description: 'verify 回放几条历史参数，默认 4' },
+        rounds: { type: 'number', description: 'cycle 连续跑几轮 learn，默认 2，上限 5' },
+        dryRun: { type: 'boolean', description: 'cycle 只列候选、不安装' },
         daemonAction: { type: 'string', enum: ['status', 'start', 'stop'], description: 'daemon 动作，默认 status' },
         paused: { type: 'boolean', description: 'pause 时的目标状态，省略则切换' },
       },
@@ -161,7 +164,7 @@ export function apply(ctx, config = {}) {
   // A volatile Config field validates into `{ get() }`, so this reads the live
   // switch value instead of a snapshot taken at mount.
   const engineOn = () => {
-    const value = cfg.enabled
+    const value = cfg.engineEnabled ?? cfg.enabled
     if (value !== null && typeof value === 'object' && typeof value.get === 'function') return value.get() !== false
     return value !== false
   }
@@ -505,7 +508,21 @@ export function apply(ctx, config = {}) {
     )
     if (rows.length === 0) return { error: '历史里没有可回放的调用参数' }
     const checker = checkerFor(patch, tool)
-    if (!checker) return { error: `这条规则没有客观判据，只能用审查 + 观察窗：${patch.payload}` }
+    if (!checker) {
+      const sequence = parseSequenceRule(String(patch.payload ?? ''))
+      if (sequence) {
+        const stats = miningCache?.sequences?.[sequence.target] ?? { total: 0, violations: 0 }
+        return {
+          name: `序列：${sequence.target} 之前先 read`,
+          evidenceOnly: true,
+          target: sequence.target,
+          total: Number(stats.total) || 0,
+          violations: Number(stats.violations) || 0,
+          rate: Number(stats.total) > 0 ? Math.round((Number(stats.violations) / Number(stats.total)) * 100) : 0,
+        }
+      }
+      return { error: `这条规则没有客观判据，只能用审查 + 观察窗：${patch.payload}` }
+    }
     const row = rows[0]
     const samples = row.argSamples.slice(0, sampleLimit)
     let withRule = 0
@@ -836,7 +853,7 @@ export function apply(ctx, config = {}) {
       if (rows.length === 0) return '还没有挖掘历史，先跑 tools/mine.mjs'
       // Environmental failures (aborted calls, timeouts, provider queues) cannot
       // be fixed by a rule about our own behaviour, so they are not candidates.
-      const infra = /(aborted|timed out|fetch failed|execution-override|research budget|queue is full|API error|unavailable)/i
+      const infra = /(aborted|timed out|fetch failed|execution-override|research budget|queue is full|API error|unavailable|cross-origin redirect|exceeds maxDepth|not a git repository)/i
       const covered = (row) => state.patches.some((patch) => {
         if (patch.status !== 'active') return false
         const text = `${patch.payload ?? ''} ${patch.watch?.key ?? ''}`.toLowerCase()
@@ -921,7 +938,9 @@ export function apply(ctx, config = {}) {
           }
           if (installed) {
             const proof = await runVerify(installed, 4)
-            if (!proof.error) {
+            if (!proof.error && proof.evidenceOnly) {
+              line += `｜序列证据：${proof.violations}/${proof.total} 次 ${proof.target} 之前没有 read（${proof.rate}%）`
+            } else if (!proof.error) {
               line += `｜回放：有规则 ${proof.withRule}/${proof.samples}，无规则 ${proof.withoutRule}/${proof.samples}`
               if (proof.withRule <= proof.withoutRule) {
                 const revoked = revokePatch(state, installed.id, nowIso())
@@ -934,6 +953,44 @@ export function apply(ctx, config = {}) {
         results.push(line)
       }
       return results.join('\n')
+    }
+
+    if (action === 'cycle') {
+      // One entry point for the loop: learn installs into this session, verify
+      // runs on every install, and promotion stays a decision the user makes.
+      const rounds = Math.max(1, Math.min(5, Number(args.rounds) || 2))
+      const infra = /(aborted|timed out|fetch failed|execution-override|research budget|queue is full|API error|unavailable|cross-origin redirect|exceeds maxDepth|not a git repository)/i
+      const wanted = (miningCache?.rows ?? []).filter((row) => row.sessions >= 2 && row.count >= 8 && !infra.test(row.shape))
+      const covered = (row) =>
+        state.patches.some((patch) => {
+          if (patch.status !== 'active') return false
+          const text = `${patch.payload ?? ''} ${patch.watch?.key ?? ''}`.toLowerCase()
+          return hintsFor(row.tool).some((hint) => text.includes(hint.toLowerCase())) || text.includes(String(row.tool).toLowerCase())
+        })
+      const candidates = wanted.filter((row) => !covered(row))
+
+      if (args.dryRun === true) {
+        const top = candidates.slice(0, 3).map((row) => `${row.tool} ×${row.count}（${row.sessions} 个会话）· ${row.shape.slice(0, 60)}`)
+        return [
+          `闭环预演：${candidates.length} 个候选，未安装任何规则`,
+          ...(top.length ? top.map((line) => `· ${line}`) : ['· 没有候选：失败都已有规则，或都是基础设施问题']),
+        ].join('\n')
+      }
+
+      await evaluateWatches(state)
+      const lines = []
+      for (let round = 1; round <= rounds; round += 1) {
+        const outcome = await runTool({ action: 'learn', limit: args.limit ?? 2 }, exec)
+        lines.push(`第 ${round} 轮\n${outcome}`)
+        if (!/已生效|腾位/.test(outcome)) break
+      }
+      const promotable = state.patches.filter((patch) => patch.status === 'active' && patch.watch?.verdict === 'improved')
+      lines.push(
+        promotable.length
+          ? `可提升到 workspace：${promotable.map((patch) => patch.id).join('、')}（要你确认）`
+          : '暂无可提升规则：观察窗还没有判定为「有改善」（需要先 promote 才会跨会话）',
+      )
+      return lines.join('\n\n')
     }
 
     if (action === 'audit') {
@@ -1022,6 +1079,13 @@ export function apply(ctx, config = {}) {
       if (!patch) return `找不到补丁 ${args.id ?? ''}`
       const result = await runVerify(patch, args.samples ?? 4)
       if (result.error) return result.error
+      if (result.evidenceOnly) {
+        return [
+          `验证 ${patch.id}：${result.name}`,
+          `历史：${result.total} 次「${result.target}」调用中，${result.violations} 次（${result.rate}%）之前没有读同一文件`,
+          result.violations > 0 ? '证据成立：这条规则有真实可修的情况' : '证据不成立：历史上没有出现这类顺序问题',
+        ].join('\n')
+      }
       return [
         `验证 ${patch.id}：${result.name}`,
         `样本 ${result.samples} 条（历史真实失败参数）`,
@@ -1036,6 +1100,18 @@ export function apply(ctx, config = {}) {
       const strengthened = await strengthenText(source)
       if (strengthened === '') return '强化失败（模型没给出可用结果），实发时会原样放行'
       return `${strengthened}\n\n—— 实发时还会在末尾附上你的原话`
+    }
+
+    if (action === 'sequence') {
+      const stats = miningCache?.sequences ?? {}
+      const edit = stats.edit ?? { total: 0, violations: 0 }
+      const write = stats.write ?? { total: 0, violations: 0 }
+      const pct = (one) => (Number(one.total) > 0 ? Math.round((Number(one.violations) / Number(one.total)) * 100) : 0)
+      return [
+        `序列证据（来自 ${miningCache?.totals?.sessions ?? miningCache?.sessions ?? 0} 个会话）`,
+        `edit：${edit.total} 次里 ${edit.violations} 次（${pct(edit)}%）前面没读过同一文件`,
+        `write：${write.total} 次里 ${write.violations} 次（${pct(write)}%）前面没读过同一文件（新建文件本就无需先读，仅供参考）`,
+      ].join('\n')
     }
 
     if (action === 'detect') {
