@@ -13,3 +13,10 @@ test('the footer carries every counter', () => {
 test('missing counters read as zero, not blank', () => {
   assert.equal(auditFooter(), '审计范围：生效 0 条 · 已退役 0 条 · 归档 0 份 · 账本 0 条')
 })
+
+test('audit still says something when there are no rules at all', () => {
+  const line = auditFooter({})
+  assert.ok(line.trim().length > 0, 'a clean audit must not read as blank')
+  assert.ok(line.includes('归档 0 份'))
+  assert.ok(!line.includes('\n'), 'the footer stays one line')
+})
