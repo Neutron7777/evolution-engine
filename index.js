@@ -32,6 +32,7 @@ import { createStore } from './src/store.js'
 import { createWorkspaceStore } from './src/workspace.js'
 import { demotePatch } from './src/workspace-admin.js'
 import { archivePatch, listArchive } from './src/archive.js'
+import { auditFooter } from './src/audit.js'
 import { formatShadow } from './src/shadow.js'
 import { appendRecord, lastHash, verifyChain } from './src/ledger.js'
 import { createAnchorStore } from './src/anchor.js'
@@ -1075,7 +1076,13 @@ export function apply(ctx, config = {}) {
         }
       }
       await persist(state)
-      return report.join('\n')
+      const counts = {
+        active: state.patches.filter((patch) => patch.status === 'active').length,
+        retired: state.patches.filter((patch) => patch.status === 'retired').length,
+        archiveFiles: listArchive(archiveDir).length,
+        ledgerRecords: state.ledger?.length ?? 0,
+      }
+      return [...report, auditFooter(counts)].join('\n')
     }
 
     if (action === 'verify') {
