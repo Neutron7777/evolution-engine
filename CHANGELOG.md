@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `audit` now reports its scope: active / retired / archived / ledger counts (`src/audit.js`).
+- README documents shadow rules: how they are measured, how stats appear, how to promote or drop.
+
 ## 0.1.0 — 2026-12-01
 
 First public cut.
