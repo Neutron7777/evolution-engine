@@ -79,6 +79,21 @@ mine history → propose → review → install → replay A/B → watch → pro
 - The weakest rule is evicted when the cap is reached, ranked by evidence strength rather than age.
 - Every accept, revoke, promote and demote is appended to a hash-chained ledger, anchored outside the session file.
 
+## Shadow rules
+
+A rule can be installed and measured without being obeyed:
+
+```
+self_patch(action:"shadow", text:"read the file before editing it", tool:"edit")
+```
+
+- It never renders into the prompt, so it cannot change behaviour.
+- The failures it targets keep being counted. The queue window needs 8 calls before a verdict; before that it reports `no-data` instead of pretending to know.
+- `self_patch(action:"shadow")` lists each rule with its baseline and the failures seen since install; `shadow` is also carried in `list`.
+- Promote with `shadowAction:"promote"`, discard with `"drop"`. Promotion is still a human action.
+
+This is the cheapest honest evidence available: it costs nothing while it waits, and it answers "did the failures actually stop" rather than "does a reviewer like the wording".
+
 ## Layout
 
 ```
